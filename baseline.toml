@@ -1,0 +1,7 @@
+# Use the served model name. Record the exact deployed revision when running.
+model = "Qwen/Qwen3.8-27B-FP8"
+temperature = 0.6
+max_output_tokens = 4096
+attempts = 4
+trials = 1
+max_parallel = 4

@@ -3,7 +3,11 @@ name: Baseline tests
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, 'baseline/**']
+
+concurrency:
+  group: baseline-${{ github.event.pull_request.head.sha || github.sha }}
+  cancel-in-progress: true
 
 permissions:
   contents: read

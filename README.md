@@ -81,3 +81,50 @@ external disk, memory and CPU limits. Choose a filesystem with copy-on-write
 support for the template and `TMPDIR` to avoid copying Mathlib for each attempt.
 The standard unit tests mock Lake. The Linux workflow also runs the real smoke
 check without a model.
+
+## Run against Agentic API
+
+Start a gateway with persistent conversations and a vLLM backend. Use the
+served model name in `baseline.toml`. The model name there is an example.
+Record the actual deployed weights revision with `--revision`. The harness
+cannot infer it from an alias. Set `AGENTIC_API_KEY` in the environment if
+the gateway requires a bearer token. Use HTTPS for a remote gateway.
+
+After preparing Lean, run the two smoke problems first.
+
+```sh
+python -m math_swarm_eval run --base-url http://127.0.0.1:9000/v1 \
+  --revision "$MODEL_REVISION" --output runs/smoke-01
+```
+
+Add `--minif2f ../miniF2F-lean4` and choose a fresh output directory for
+the pilot. Each run performs the verifier preflight before contacting the
+gateway. These commands consume inference resources and retain conversation
+history at the gateway.
+
+Every worker creates a conversation via `POST /v1/conversations`. Each turn
+makes one non-streaming `POST /v1/responses` request with `store=true` and
+no tools or native subagents. B1 stops on verification or an infrastructure
+failure. All B2 workers finish independently. The requested sampling seed pairs
+turn *i* in B1 with worker *i* in B2. To change the seed schedule use `--seed`.
+Check whether the serving backend honors this extension before interpreting
+repeated trials. The default run is a pilot with one trial per problem.
+
+### Read the results
+
+- `manifest.json` records the plan, declared weights revision, toolchain,
+  source hashes and sampling seed.
+- `attempts.jsonl` records each candidate, worker, request, response ID,
+  verifier verdict, diagnostic, token usage and timings. Keep these files
+  private if prompts or outputs contain sensitive data.
+- `summary.json` counts a problem/trial as solved if any candidate in its
+  arm verified. It includes all trials in the denominator, counts failures
+  separately, and reports per-arm wall time and gateway token totals.
+  Cached input tokens are a subset of input tokens.
+
+Timeouts are never retried automatically. A request may still consume tokens at
+the server. Infrastructure errors, missing usage and output overruns produce
+a nonzero exit after results are saved. Check these before comparing scores.
+The harness requests per-call limits and reports gateway counters. It cannot
+enforce GPU-hour budgets or validate backend accounting. A comparison with
+frontier systems would need the same statements, verifier and evaluation rules.

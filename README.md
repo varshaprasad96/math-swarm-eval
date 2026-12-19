@@ -49,3 +49,35 @@ The loader reads the pinned Git objects. The plan records the revision, statemen
 hashes, sampling settings and per-arm ceilings across all trials. This small public
 subset checks the harness and may overlap with training data. Keep it separate
 from held-out discovery claims.
+
+## Check the verifier
+
+Use a disposable Linux worker with Git, GNU coreutils, elan and bubblewrap
+with user namespaces enabled. Run these commands from the repository root.
+
+```sh
+(cd lean/smoke && lake update)
+python -m math_swarm_eval check
+
+# Only for the miniF2F pilot
+(cd lean/mathlib && lake update && lake exe cache get)
+python -m math_swarm_eval check --minif2f ../miniF2F-lean4
+```
+
+The check requires Lean to accept `rfl` on a known goal, reject `sorry` and
+elaborate each trusted challenge. The pilot uses the same statements with
+a newer Lean and Mathlib toolchain than the original miniF2F checkout.
+If any challenge fails to elaborate, the check stops.
+
+Candidates supply only tactics after `:= by`. Each check starts with a fresh
+copy of the prepared project. [Lake comparator](https://github.com/leanprover/lean4/blob/v4.35.0/src/lake/Lake/CLI/Help.lean)
+checks the named theorem against the original statement using the Lean kernel.
+The permitted axioms are `propext`, `Quot.sound` and `Classical.choice`.
+A failed build or rejected proof counts as a rejection. Comparator startup
+failures and timeouts get separate statuses.
+
+Keep the sandbox enabled. Run the worker without sensitive files and with
+external disk, memory and CPU limits. Choose a filesystem with copy-on-write
+support for the template and `TMPDIR` to avoid copying Mathlib for each attempt.
+The standard unit tests mock Lake. The Linux workflow also runs the real smoke
+check without a model.

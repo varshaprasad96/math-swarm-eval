@@ -4,3 +4,4 @@ __pycache__/
 .lake/
 runs/
 .env
+lean/*/lake-manifest.json

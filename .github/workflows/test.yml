@@ -1,0 +1,35 @@
+name: Baseline tests
+
+on:
+  pull_request:
+  push:
+    branches: [main, 'baseline/**']
+
+concurrency:
+  group: baseline-${{ github.event.pull_request.head.sha || github.sha }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m unittest discover -s tests -v
+      - name: Prepare the smoke project
+        working-directory: lean/smoke
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bubblewrap elan
+          elan toolchain install "$(cat lean-toolchain)"
+          lake update
+      - name: Accept a valid proof and reject an unproved statement
+        run: python -m math_swarm_eval check

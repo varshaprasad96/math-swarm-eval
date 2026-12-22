@@ -109,6 +109,7 @@ def score(config: Config, arm: str, rows: list[dict], elapsed: float) -> dict:
     return {
         "arm": arm, "problem": rows[0]["problem"], "trial": rows[0]["trial"],
         "solved": counts["verified"] > 0, "outcomes": dict(counts),
+        "judging_seconds": sum(row.get("judging_seconds", 0) for row in rows),
         "reported_tokens": dict(tokens), "requests_missing_usage": missing_usage,
         "requests_over_limit": over_limit, "wall_seconds": elapsed,
     }

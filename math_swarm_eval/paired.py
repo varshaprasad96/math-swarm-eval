@@ -7,6 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass
 from functools import partial
 
+from .analysis import diversity
 from .execution import INSTRUCTION, REVISABLE, Trial, sample_seed, score
 from .plan import arms
 
@@ -71,5 +72,6 @@ def evaluate_pair(context: Trial) -> tuple[list[dict], list[dict]]:
         extra, seconds = batch(arm.name, follow_up) if eligible else ([], 0.0)
         group = score(config, arm.name, initial + extra, first_seconds + seconds)
         group["refinement_eligible"] = eligible
+        group["diversity"] = diversity(initial, extra)
         logical.append(group)
     return logical, physical

@@ -8,6 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 
+from .analysis import analyze
 from .execution import INSTRUCTION, REVISABLE, Trial, score
 from .gateway import Gateway
 from .paired import evaluate_pair
@@ -92,5 +93,6 @@ def run(config: Config, suite: tuple[Problem, ...], gateway: Gateway, verifier: 
     report = {"arms": summary, "groups": groups}
     if config.paired:
         report["physical_batches"] = batches
+        report["paired_analysis"] = analyze(config, groups, batches, seed)
     (destination / "summary.json").write_text(json.dumps(report, indent=2) + "\n")
     return summary

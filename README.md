@@ -128,3 +128,38 @@ a nonzero exit after results are saved. Check these before comparing scores.
 The harness requests per-call limits and reports gateway counters. It cannot
 enforce GPU-hour budgets or validate backend accounting. A comparison with
 frontier systems would need the same statements, verifier and evaluation rules.
+
+## Compare fresh sampling with private refinement
+
+Use `--config paired.toml` with `plan`, `check` and `run` to opt in.
+The default `baseline.toml` retains the original B0–B2 protocol.
+
+```sh
+python -m math_swarm_eval plan --config paired.toml --minif2f ../miniF2F-lean4
+python -m math_swarm_eval run --config paired.toml --minif2f ../miniF2F-lean4 \
+  --revision "$MODEL_REVISION" --output runs/paired-01
+```
+
+Each problem/trial begins with two independent attempts. Both Lean checks
+finish before any follow-up. A verified proof ends the trial for every
+condition. A gateway or verifier failure in this round also stops the trial
+and flags the run. Otherwise all conditions finish both of their follow-ups,
+even if another condition succeeds.
+
+- Paired B2 draws two fresh samples with the original prompt. Baseline B2
+  still runs its four independent workers in one batch.
+- B3a gives each worker its own initial answer, status and final 2,000
+  diagnostic characters. Every follow-up uses a fresh conversation with
+  explicit history to isolate the branches.
+
+The two continuations use seed slots 3 and 4 in each condition. The run seed
+also shuffles condition order per problem/trial. Each arm gets at most
+4 × 4,096 generated tokens by default. Change `max_output_tokens` to vary
+that ceiling. Set `trials` for repetitions. Paired mode requires `attempts = 4`.
+
+The journal contains each physical attempt once. The first two have arm
+`initial`. Within a problem/trial, follow-up `initial_workers` identify
+which attempts were shown. Use worker IDs, since completion order varies.
+`summary.json` charges the shared round to each logical arm, including
+wall time. Use `physical_batches` for actual run totals. The paired plan
+also lists the physical ceiling (six calls per problem/trial).

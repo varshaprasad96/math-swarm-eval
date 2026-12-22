@@ -60,7 +60,7 @@ class Arm:
 
 def arms(config: Config) -> tuple[Arm, ...]:
     if config.paired:
-        return (Arm("B2", 4, 1), Arm("B3a", 2, 2))
+        return (Arm("B2", 4, 1), Arm("B3a", 2, 2), Arm("B3b", 2, 2))
     return (
         Arm("B0", 1, 1),
         Arm("B1", 1, config.attempts),

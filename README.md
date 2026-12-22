@@ -238,3 +238,36 @@ Account for the separate validation run when budgeting the study.
 Use `plan` before launching. The default paired mode allows eight physical
 calls per problem/trial, increasing to twelve with B3c/B3d and fourteen with
 B3e. The report adds exploratory comparisons against B3a and B3b.
+
+## Verified lemma pilot
+
+Use `--config lemmas.toml` for a separate paired experiment. Without a
+benchmark path this uses `swap_demo`. With `--minif2f` it uses the three
+pinned pilot targets `mathd_algebra_141`, `142` and `143`. Each has two
+handwritten subgoals using the target's original hypotheses. The runner
+checks the target and subgoal declarations and verifies a known composed
+smoke proof before requesting inference.
+
+```sh
+python -m math_swarm_eval plan --config lemmas.toml
+python -m math_swarm_eval check --config lemmas.toml
+python -m math_swarm_eval run --config lemmas.toml --revision "$MODEL_REVISION" \
+  --output runs/lemmas-01
+```
+
+Each worker attempts a different helper theorem. Only individually verified
+helpers become local facts. L0 gives each worker access to its own verified
+fact. L1 gives each worker access to both verified facts when available.
+The final prompt includes the available statements. The harness inserts
+their checked proofs as local `have` statements and submits the entire
+assembled proof to the comparator against the original target. Failed
+helpers contribute no proof or diagnostic to either condition. Both can
+still attempt the target with no available facts.
+
+Each arm has four logical calls, with six physical calls across the pair.
+`lemma_verified` counts accepted helpers separately from solved targets.
+Inspect `supplied_facts`, source response IDs, hashes and `assembled_answer`
+in the journal to audit the handoff. `L1-L0` compares overall solve rates
+and the subset with at least one verified helper. A supplied fact can go
+unused. This pilot tests sharing given a fixed decomposition. It does not
+measure autonomous lemma discovery or establish causal proof dependencies.

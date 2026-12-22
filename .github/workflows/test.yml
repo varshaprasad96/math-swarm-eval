@@ -33,3 +33,5 @@ jobs:
           lake update
       - name: Accept a valid proof and reject an unproved statement
         run: python -m math_swarm_eval check
+      - name: Check lemma declarations and a composed Lean proof
+        run: python -m math_swarm_eval check --config lemmas.toml

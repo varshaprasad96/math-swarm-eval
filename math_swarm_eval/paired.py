@@ -10,7 +10,8 @@ from functools import partial
 from .analysis import diversity
 from .controls import ControlBank
 from .execution import INSTRUCTION, REVISABLE, Trial, sample_seed, score
-from .plan import arms
+from .lemmas import synthesis_prompt, verified_facts
+from .plan import arms, subgoals
 
 
 @dataclass(frozen=True)
@@ -56,15 +57,27 @@ def evaluate_pair(context: Trial, bank: ControlBank | None = None) -> tuple[list
         physical.append(score(config, name, rows, elapsed))
         return rows, elapsed
 
-    initial, first_seconds = batch("initial", lambda i: context.attempt(
-        "initial", i, 1, i, INSTRUCTION + theorem))
-    eligible = all(row["status"] in REVISABLE for row in initial)
-    frozen = tuple(Attempt.freeze(row) for row in initial) if eligible else ()
+    if config.lemma_sharing:
+        parts = subgoals(context.problem)
+        initial, first_seconds = batch("initial", lambda i: context.attempt(
+            "initial", i, 1, i, INSTRUCTION + parts[i - 1].prefix, lemma=parts[i - 1]))
+        facts = verified_facts(context.problem, initial)
+        eligible = all(r["status"] in REVISABLE | {"verified"} for r in initial)
+    else:
+        initial, first_seconds = batch("initial", lambda i: context.attempt(
+            "initial", i, 1, i, INSTRUCTION + theorem))
+        eligible = all(row["status"] in REVISABLE for row in initial)
+        frozen = tuple(Attempt.freeze(row) for row in initial) if eligible else ()
 
     def continuation(name: str, i: int):
         # Match the fresh samples and revisions by their requested seed slots.
         if name == "B2":
             return context.attempt("B2", i + 2, 1, i + 2, INSTRUCTION + theorem)
+        if config.lemma_sharing:
+            visible = tuple(f for f in facts if name == "L1" or f.worker == i)
+            prompt = synthesis_prompt(context.problem, visible)
+            return context.attempt(name, i, 2, i + 2, prompt,
+                                   sources=tuple(f.worker for f in visible), facts=visible)
         own = frozen[i - 1]
         peer = None if name == "B3a" else frozen[2 - i]
         control = None
@@ -88,7 +101,10 @@ def evaluate_pair(context: Trial, bank: ControlBank | None = None) -> tuple[list
         follow_up = partial(continuation, arm.name)
         extra, seconds = batch(arm.name, follow_up) if eligible else ([], 0.0)
         group = score(config, arm.name, initial + extra, first_seconds + seconds)
-        group["refinement_eligible"] = eligible
+        if config.lemma_sharing:
+            group["verified_helpers"] = len(facts)
+        else:
+            group["refinement_eligible"] = eligible
         group["diversity"] = diversity(initial, extra)
         logical.append(group)
     return logical, physical

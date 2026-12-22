@@ -5,8 +5,8 @@ from pathlib import Path
 
 from .controls import load_bank
 from .gateway import Gateway
-from .plan import Config, manifest, problems
-from .runner import run
+from .plan import SUBGOALS, Config, manifest, problems
+from .runner import preflight, run
 from .verify import Verifier
 
 
@@ -27,6 +27,10 @@ def main():
     try:
         config = Config.load(args.config)
         suite = problems(args.minif2f, config.split)
+        if config.lemma_sharing:
+            suite = tuple(p for p in suite if p.name in SUBGOALS)
+            if not suite:
+                raise ValueError("No supported targets for lemma sharing")
         bank = None
         if config.control_run:
             bank = load_bank(config, suite, problems(args.minif2f, "valid"))
@@ -44,7 +48,7 @@ def main():
             if bank:
                 plan["control_journal_sha256"] = bank.journal_sha256
             if args.command == "check":
-                verifier.preflight(suite)
+                preflight(config, suite, verifier)
                 plan["verifier"] = verifier.provenance()
             print(json.dumps(plan, indent=2))
     except (ValueError, OSError, RuntimeError, subprocess.SubprocessError) as exc:

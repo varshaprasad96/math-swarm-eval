@@ -23,6 +23,7 @@ class Config:
     exclusive_gpus: int | None = None
     split: str = "pilot"
     ablations: bool = False
+    lemma_sharing: bool = False
     control_run: str | None = None
 
     @classmethod
@@ -53,6 +54,10 @@ class Config:
             raise ValueError("split must be pilot, valid or test")
         if type(self.ablations) is not bool or (self.ablations and not self.paired):
             raise ValueError("ablations requires paired mode")
+        if type(self.lemma_sharing) is not bool or (
+            self.lemma_sharing and (not self.paired or self.ablations or self.split != "pilot")
+        ):
+            raise ValueError("lemma_sharing requires paired pilot mode without ablations")
         if self.control_run is not None and (
             not self.ablations or self.split == "valid"
             or not isinstance(self.control_run, str) or not self.control_run.strip()
@@ -76,6 +81,8 @@ class Arm:
 
 
 def arms(config: Config) -> tuple[Arm, ...]:
+    if config.lemma_sharing:
+        return (Arm("L0", 2, 2), Arm("L1", 2, 2))
     if config.paired:
         names = ["B3a", "B3b"]
         if config.ablations:
@@ -117,6 +124,44 @@ SMOKE = (
 )
 
 
+# Fixed intermediate goals share the corresponding target's local hypotheses.
+@dataclass(frozen=True)
+class Decomposition:
+    conclusion: str
+    parts: tuple[str, str]
+
+
+SUBGOALS = {
+    "swap_demo": Decomposition("q ∧ p", ("p", "q")),
+    "mathd_algebra_141": Decomposition("(a^2 + b^2) = 369",
+                                        ("a + b = 27", "(a + b)^2 = a^2 + b^2 + 2 * (a * b)")),
+    "mathd_algebra_142": Decomposition("m + b = 5", ("m = -1", "b = 6")),
+    "mathd_algebra_143": Decomposition("f (g 2) = 8", ("g 2 = 7", "f 7 = 8")),
+}
+
+
+def subgoals(target: Problem) -> tuple[Problem, ...]:
+    if target.name not in SUBGOALS:
+        raise ValueError(f"No pinned subgoals for {target.name}")
+    template = SUBGOALS[target.name]
+    suffix = template.conclusion + " := by"
+    header = target.prefix.removesuffix(suffix).rstrip()
+    if not header.endswith(" :"):
+        raise ValueError(f"Unexpected target statement for {target.name}")
+    result = []
+    for i, statement in enumerate(template.parts, 1):
+        name = f"{target.name}_part_{i}"
+        source = header.replace(f"theorem {target.name}", f"theorem {name}", 1)
+        result.append(Problem(name, f"{source} {statement} := by sorry"))
+    return tuple(result)
+
+
+def challenges(config: Config, suite: tuple[Problem, ...]) -> tuple[Problem, ...]:
+    if config.lemma_sharing:
+        return suite + tuple(part for target in suite for part in subgoals(target))
+    return suite
+
+
 def problems(repo: Path | None, split: str = "pilot") -> tuple[Problem, ...]:
     """Always use the pinned git objects, ignoring local changes to benchmark files."""
     if repo is None:
@@ -152,7 +197,7 @@ def manifest(config: Config, suite: tuple[Problem, ...]) -> dict:
     split = "Valid" if config.split == "valid" else "Test"
     plan = {
         "config": asdict(config),
-        "dataset": "smoke" if suite == SMOKE else f"miniF2F-lean4/{split}@{MINIF2F_REV}",
+        "dataset": "smoke" if all(p in SMOKE for p in suite) else f"miniF2F-lean4/{split}@{MINIF2F_REV}",
         "problem_sha256": {p.name: p.sha256 for p in suite},
         "arms": [
             {**asdict(arm), "max_calls": arm.calls * repeats,
@@ -160,10 +205,14 @@ def manifest(config: Config, suite: tuple[Problem, ...]) -> dict:
             for arm in arms(config)
         ],
     }
+    if config.lemma_sharing:
+        plan["subgoals"] = {
+            p.name: {part.name: part.sha256 for part in subgoals(p)} for p in suite
+        }
     if config.paired:
         calls = (2 + 2 * len(arms(config))) * repeats
         plan["paired"] = {
-            "initial_workers": [1, 2], "stop_after_initial_success": True,
+            "initial_workers": [1, 2], "stop_after_initial_success": not config.lemma_sharing,
             "max_physical_calls": calls, "max_physical_output_tokens": calls * config.max_output_tokens,
         }
     return plan

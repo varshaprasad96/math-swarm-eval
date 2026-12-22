@@ -114,16 +114,22 @@ def analyze(config: Config, groups: list[dict], batches: list[dict], seed: int) 
         complete.append(trial)
     comparisons = {}
     contrasts = [("B3b", "B3a"), ("B3b", "B2"), ("B3a", "B2")]
+    if config.lemma_sharing:
+        contrasts = [("L1", "L0")]
     for name in names[3:]:
         contrasts.extend([("B3b", name), (name, "B3a")])
     for a, b in contrasts:
         pairs = [(trial[a], trial[b]) for trial in complete]
-        eligible = [pair for pair in pairs if pair[0]["refinement_eligible"]]
-        comparisons[f"{a}-{b}"] = {
-            "all": contrast(pairs, seed), "after_initial_failure": contrast(eligible, seed),
-        }
+        if config.lemma_sharing:
+            subset = "with_verified_helper"
+            eligible = [pair for pair in pairs if pair[0]["verified_helpers"]]
+        else:
+            subset = "after_initial_failure"
+            eligible = [pair for pair in pairs if pair[0]["refinement_eligible"]]
+        comparisons[f"{a}-{b}"] = {"all": contrast(pairs, seed), subset: contrast(eligible, seed)}
     return {
-        "primary": "B3b-B3a", "bootstrap_resamples": RESAMPLES, "bootstrap_seed": seed,
+        "primary": "L1-L0" if config.lemma_sharing else "B3b-B3a",
+        "bootstrap_resamples": RESAMPLES, "bootstrap_seed": seed,
         "excluded_problem_trials": len(trials) - len(complete),
         "complete_problem_trials": len(complete), "comparisons": comparisons,
         "logical_costs": {name: costs([t[name] for t in complete], config.exclusive_gpus)

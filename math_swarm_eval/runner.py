@@ -12,8 +12,9 @@ from .analysis import analyze
 from .controls import ControlBank
 from .execution import INSTRUCTION, REVISABLE, Trial, score
 from .gateway import Gateway
+from .lemmas import Fact, compose
 from .paired import evaluate_pair
-from .plan import Arm, Config, Problem, arms, manifest
+from .plan import SMOKE, Arm, Config, Problem, arms, challenges, manifest
 from .verify import Verifier
 
 
@@ -63,6 +64,16 @@ def summarize(groups: list[dict]) -> dict:
     return result
 
 
+def preflight(config: Config, suite: tuple[Problem, ...], verifier: Verifier):
+    verifier.preflight(challenges(config, suite))
+    if config.lemma_sharing:
+        facts = (Fact(1, "p", "exact h.1", "fixture"), Fact(2, "q", "exact h.2", "fixture"))
+        known = compose("exact ⟨fact_2, fact_1⟩", facts)
+        result = verifier.check(SMOKE[1], known)
+        if result.status != "verified":
+            raise RuntimeError(f"Composed smoke proof failed: {result}")
+
+
 def run(config: Config, suite: tuple[Problem, ...], gateway: Gateway, verifier: Verifier,
         destination: Path, revision: str, seed: int, bank: ControlBank | None = None) -> dict:
     if bool(config.control_run) != (bank is not None) or (bank and bank.revision != revision):
@@ -70,7 +81,7 @@ def run(config: Config, suite: tuple[Problem, ...], gateway: Gateway, verifier: 
     if not revision.strip():
         raise ValueError("Record the served model revision")
     destination.mkdir(parents=True, exist_ok=False)
-    verifier.preflight(suite)
+    preflight(config, suite, verifier)
     metadata = {
         **manifest(config, suite), "started_at": datetime.now(timezone.utc).isoformat(),
         "declared_model_revision": revision, "seed": seed, "base_url": gateway.base_url,

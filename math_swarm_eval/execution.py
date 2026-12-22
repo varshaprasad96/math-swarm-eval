@@ -9,6 +9,7 @@ from threading import Lock
 from typing import TextIO
 
 from .gateway import Gateway, GatewayError, answer_text
+from .lemmas import Fact, compose
 from .plan import Config, Problem
 from .verify import Verifier, Verdict
 
@@ -46,9 +47,14 @@ class Trial:
 
     def attempt(self, arm: str, worker: int, turn: int, index: int, prompt: str,
                 conversation: str | None = None, *, sources: tuple[int, ...] = (),
-                control: dict | None = None) -> dict:
+                control: dict | None = None, lemma: Problem | None = None,
+                facts: tuple[Fact, ...] = ()) -> dict:
         row = {"arm": arm, "problem": self.problem.name, "trial": self.trial,
                "worker": worker, "turn": turn}
+        if lemma:
+            row["lemma"] = lemma.name
+        if facts:
+            row["supplied_facts"] = [fact.provenance() for fact in facts]
         if control is not None:
             row["control"] = control
         if sources:
@@ -73,7 +79,11 @@ class Trial:
                        response_status=response.get("status"), usage=response.get("usage"),
                        answer=answer_text(response))
             start = time.monotonic()
-            verdict = judge(row["response_status"], row["answer"], self.verifier, self.problem)
+            candidate = row["answer"]
+            if facts:
+                candidate = compose(candidate, facts)
+                row["assembled_answer"] = candidate
+            verdict = judge(row["response_status"], candidate, self.verifier, lemma or self.problem)
             row.update(status=verdict.status, diagnostic=verdict.diagnostic,
                        judging_seconds=time.monotonic() - start)
         with self._lock:
@@ -89,7 +99,9 @@ def score(config: Config, arm: str, rows: list[dict], elapsed: float) -> dict:
     missing_usage = over_limit = 0
 
     for row in rows:
-        counts[row["status"]] += 1
+        status = row["status"]
+        # A verified intermediate goal never establishes the original theorem.
+        counts["lemma_verified" if "lemma" in row and status == "verified" else status] += 1
         if "request" not in row:
             continue  # Conversation creation failed before generation.
         usage = row.get("usage")

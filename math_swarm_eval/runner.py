@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .analysis import analyze
+from .controls import ControlBank
 from .execution import INSTRUCTION, REVISABLE, Trial, score
 from .gateway import Gateway
 from .paired import evaluate_pair
@@ -63,7 +64,9 @@ def summarize(groups: list[dict]) -> dict:
 
 
 def run(config: Config, suite: tuple[Problem, ...], gateway: Gateway, verifier: Verifier,
-        destination: Path, revision: str, seed: int) -> dict:
+        destination: Path, revision: str, seed: int, bank: ControlBank | None = None) -> dict:
+    if bool(config.control_run) != (bank is not None) or (bank and bank.revision != revision):
+        raise ValueError("Control bank and revision must match the planned run")
     if not revision.strip():
         raise ValueError("Record the served model revision")
     destination.mkdir(parents=True, exist_ok=False)
@@ -75,6 +78,8 @@ def run(config: Config, suite: tuple[Problem, ...], gateway: Gateway, verifier: 
         "source_sha256": {p.name: hashlib.sha256(p.read_bytes()).hexdigest()
                           for p in sorted(Path(__file__).parent.glob("*.py"))},
     }
+    if bank:
+        metadata["control_journal_sha256"] = bank.journal_sha256
     (destination / "manifest.json").write_text(json.dumps(metadata, indent=2) + "\n")
     groups = []
     batches = []
@@ -83,7 +88,7 @@ def run(config: Config, suite: tuple[Problem, ...], gateway: Gateway, verifier: 
             for trial in range(1, config.trials + 1):
                 if config.paired:
                     context = Trial(config, gateway, verifier, problem, trial, seed, log)
-                    logical, physical = evaluate_pair(context)
+                    logical, physical = evaluate_pair(context, bank)
                     groups.extend(logical)
                     batches.extend(physical)
                     continue

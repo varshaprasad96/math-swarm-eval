@@ -113,7 +113,10 @@ def analyze(config: Config, groups: list[dict], batches: list[dict], seed: int) 
             continue
         complete.append(trial)
     comparisons = {}
-    for a, b in [("B3b", "B3a"), ("B3b", "B2"), ("B3a", "B2")]:
+    contrasts = [("B3b", "B3a"), ("B3b", "B2"), ("B3a", "B2")]
+    for name in names[3:]:
+        contrasts.extend([("B3b", name), (name, "B3a")])
+    for a, b in contrasts:
         pairs = [(trial[a], trial[b]) for trial in complete]
         eligible = [pair for pair in pairs if pair[0]["refinement_eligible"]]
         comparisons[f"{a}-{b}"] = {

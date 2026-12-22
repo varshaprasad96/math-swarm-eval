@@ -207,3 +207,34 @@ nonzero. The ten public pilot items support checks of the protocol only.
   supported fences and surrounding whitespace. Compare identical pairs
   with pairs containing two bodies, and matches to either initial attempt
   with nonempty continuation bodies. Similarity alone cannot establish copying.
+
+### Expand the benchmark and vary peer information
+
+Set `split = "valid"` or `split = "test"` in a copy of either TOML file
+and supply `--minif2f`. Each full split loads 244 pinned statements.
+Use Valid for development. The default ten-item pilot is a subset of Test.
+Disclose that overlap, or exclude previously used items in held-out analyses.
+The live preflight must elaborate the entire selected split.
+
+Set `ablations = true` in a paired config for two extra conditions.
+
+| Condition | Peer evidence |
+| --- | --- |
+| B3c | Status and diagnostic only. Compiler messages can quote code. |
+| B3d | Answer only, without the verdict or diagnostic |
+| B3e (optional) | A failed attempt from an unrelated validation theorem |
+
+To enable B3e, first run a baseline with `split = "valid"` on the same model
+and revision. Set `control_run = "runs/valid-01"` to that run's directory
+in the paired test or pilot config. Use only trusted local journals. The
+loader checks the pinned Valid manifest, rejects overlap by name or statement
+hash, and selects rejected B2 attempts. The nearest control minimizes the
+sum of the absolute character-length differences in answer and diagnostic.
+This is approximate. Inspect `control.character_distance` and measured input
+tokens for residual differences. The manifest records the control journal hash
+and the log links each substituted response without treating it as peer work.
+Account for the separate validation run when budgeting the study.
+
+Use `plan` before launching. The default paired mode allows eight physical
+calls per problem/trial, increasing to twelve with B3c/B3d and fourteen with
+B3e. The report adds exploratory comparisons against B3a and B3b.

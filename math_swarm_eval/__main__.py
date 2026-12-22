@@ -3,6 +3,7 @@ import json
 import subprocess
 from pathlib import Path
 
+from .controls import load_bank
 from .gateway import Gateway
 from .plan import Config, manifest, problems
 from .runner import run
@@ -25,11 +26,14 @@ def main():
     args = parser.parse_args()
     try:
         config = Config.load(args.config)
-        suite = problems(args.minif2f)
+        suite = problems(args.minif2f, config.split)
+        bank = None
+        if config.control_run:
+            bank = load_bank(config, suite, problems(args.minif2f, "valid"))
         verifier = Verifier(Path("lean/mathlib" if args.minif2f else "lean/smoke"))
         if args.command == "run":
             summary = run(config, suite, Gateway(args.base_url), verifier,
-                          args.output, args.revision, args.seed)
+                          args.output, args.revision, args.seed, bank)
             print(json.dumps(summary, indent=2))
             errors = {"gateway_error", "verifier_error", "verifier_timeout"}
             if any(errors.intersection(a["outcomes"]) or a["requests_over_limit"]
@@ -37,6 +41,8 @@ def main():
                 parser.exit(1, "Check the run for infrastructure or token accounting errors.\n")
         else:
             plan = manifest(config, suite)
+            if bank:
+                plan["control_journal_sha256"] = bank.journal_sha256
             if args.command == "check":
                 verifier.preflight(suite)
                 plan["verifier"] = verifier.provenance()

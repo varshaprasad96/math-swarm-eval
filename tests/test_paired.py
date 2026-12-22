@@ -46,13 +46,13 @@ class FakeGateway:
         return Verdict("rejected", "error_" + answer)
 
 
-def simulate(gateway, config=CONFIG, check=None):
+def simulate(gateway, config=CONFIG, check=None, bank=None):
     verifier = Mock()
     verifier.provenance.return_value = {}
     verifier.check.side_effect = check or gateway.check
     with tempfile.TemporaryDirectory() as temp:
         out = Path(temp) / "results"
-        run(config, (PROBLEM,), gateway, verifier, out, "mock-rev", 37)
+        run(config, (PROBLEM,), gateway, verifier, out, "mock-rev", 37, bank)
         rows = [json.loads(line) for line in (out / "attempts.jsonl").read_text().splitlines()]
         return rows, json.loads((out / "summary.json").read_text())
 
@@ -168,3 +168,29 @@ class PairedTest(unittest.TestCase):
         shared = json.loads(revision_prompt("goal", own, peer).rsplit("\n", 1)[1])
         self.assertEqual(shared["peer"]["diagnostic"], peer.diagnostic)
         self.assertEqual(shared["own"]["answer"], row["answer"])
+
+    def test_ablations_filter_only_peer_fields(self):
+        from math_swarm_eval.controls import Control, ControlBank
+
+        config = replace(CONFIG, ablations=True, control_run="other")
+        bank = ControlBank((Control("other", "external", "unrelated", "different"),), "mock-rev", "abc")
+        rows, report = simulate(FakeGateway(), config, bank=bank)
+        self.assertEqual(len(rows), 14)
+        self.assertIn("B3b-B3e", report["paired_analysis"]["comparisons"])
+        for row in rows:
+            if row["arm"] not in ("B3c", "B3d", "B3e"):
+                continue
+            evidence = json.loads(row["request"]["input"].rsplit("\n", 1)[1])
+            peer = evidence["peer"]
+            self.assertEqual(evidence["own"]["worker"], row["worker"])
+            if row["arm"] == "B3c":
+                self.assertEqual(set(peer), {"worker", "diagnostic", "status"})
+            elif row["arm"] == "B3d":
+                self.assertEqual(set(peer), {"worker", "answer"})
+            else:
+                self.assertEqual(row["initial_workers"], [row["worker"]])
+                self.assertEqual(row["control"]["response_id"], "external")
+                self.assertEqual(peer["answer"], "unrelated")
+                self.assertEqual(peer["diagnostic"], "different")
+        with self.assertRaises(ValueError):
+            simulate(FakeGateway(), config, bank=replace(bank, revision="wrong"))

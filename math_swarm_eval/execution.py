@@ -45,9 +45,12 @@ class Trial:
     _lock: Lock = field(default_factory=Lock, init=False)
 
     def attempt(self, arm: str, worker: int, turn: int, index: int, prompt: str,
-                conversation: str | None = None, *, sources: tuple[int, ...] = ()) -> dict:
+                conversation: str | None = None, *, sources: tuple[int, ...] = (),
+                control: dict | None = None) -> dict:
         row = {"arm": arm, "problem": self.problem.name, "trial": self.trial,
                "worker": worker, "turn": turn}
+        if control is not None:
+            row["control"] = control
         if sources:
             row["initial_workers"] = sources
         try:

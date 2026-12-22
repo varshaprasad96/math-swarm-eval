@@ -171,3 +171,39 @@ which attempts were shown. Use worker IDs, since completion order varies.
 `summary.json` charges the shared round to each logical arm, including
 wall time. Use `physical_batches` for actual run totals. The paired plan
 also lists the physical ceiling (eight calls per problem/trial).
+
+### Interpret the paired report
+
+In `summary.json`, `paired_analysis` compares B3b against B3a (primary)
+and both against B2 (secondary). Each problem/trial contributes one binary
+outcome per arm. `first_only` and `second_only` count wins and losses in
+the named order. `solve_rate_difference` is the first rate minus the
+second. Multiply by 100 for percentage points. `all` includes early solves.
+`after_initial_failure` measures recovery given two unsuccessful starts,
+including invalid format and incomplete generations.
+
+Infrastructure errors and output overruns exclude the whole problem/trial
+from matched comparisons. Check `excluded_problem_trials` and the raw arm
+summaries before interpreting differences. Missing usage preserves verdicts
+but makes affected token totals unknown. A run with errors still exits
+nonzero. The ten public pilot items support checks of the protocol only.
+
+- The 95% percentile interval resamples problems 2,000 times with all their
+  trials together, using the run seed. It is omitted for fewer than two
+  problems or no between-problem variation. The exact two-sided McNemar
+  p-value is available only for one observation per problem. Treat secondary
+  comparisons as exploratory. A small sample can give very wide intervals.
+- `physical_run` counts all batches once, including failed trials.
+  `logical_costs` includes the initial batch in each comparable arm.
+  Per-solve cost divides the whole arm's cost, including failures, by solved
+  problem/trials. It is undefined with zero solves.
+- Set `exclusive_gpus = 2` in a paired TOML only if two GPUs are reserved for
+  this run alone. `allocated_gpu_hours` multiplies batch wall time (including
+  waiting for Lean) by this count and divides by 3,600. It excludes setup
+  and preflight. It measures allocated time, with no utilization or kernel
+  timing implied. Leave it unset for a shared server. Judging time sums
+  parallel checks and can exceed wall time.
+- Diversity counters measure exact tactic-body matches after stripping
+  supported fences and surrounding whitespace. Compare identical pairs
+  with pairs containing two bodies, and matches to either initial attempt
+  with nonempty continuation bodies. Similarity alone cannot establish copying.

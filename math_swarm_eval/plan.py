@@ -20,6 +20,7 @@ class Config:
     trials: int
     max_parallel: int
     paired: bool = False
+    exclusive_gpus: int | None = None
 
     @classmethod
     def load(cls, path: Path) -> "Config":
@@ -41,6 +42,10 @@ class Config:
                 raise ValueError(f"{key} must be a positive integer")
         if type(self.paired) is not bool:
             raise ValueError("paired must be a boolean")
+        if self.exclusive_gpus is not None and (
+            not self.paired or type(self.exclusive_gpus) is not int or self.exclusive_gpus < 1
+        ):
+            raise ValueError("exclusive_gpus requires paired mode and a positive integer")
         if self.paired and self.attempts != 4:
             raise ValueError("Paired trials require four attempts per arm (two initial and two follow-ups)")
         if self.attempts < 2:

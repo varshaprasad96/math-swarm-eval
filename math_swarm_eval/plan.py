@@ -21,6 +21,9 @@ class Config:
     max_parallel: int
     paired: bool = False
     exclusive_gpus: int | None = None
+    split: str = "pilot"
+    ablations: bool = False
+    control_run: str | None = None
 
     @classmethod
     def load(cls, path: Path) -> "Config":
@@ -46,6 +49,15 @@ class Config:
             not self.paired or type(self.exclusive_gpus) is not int or self.exclusive_gpus < 1
         ):
             raise ValueError("exclusive_gpus requires paired mode and a positive integer")
+        if self.split not in ("pilot", "valid", "test"):
+            raise ValueError("split must be pilot, valid or test")
+        if type(self.ablations) is not bool or (self.ablations and not self.paired):
+            raise ValueError("ablations requires paired mode")
+        if self.control_run is not None and (
+            not self.ablations or self.split == "valid"
+            or not isinstance(self.control_run, str) or not self.control_run.strip()
+        ):
+            raise ValueError("control_run requires ablations on the pilot or test split")
         if self.paired and self.attempts != 4:
             raise ValueError("Paired trials require four attempts per arm (two initial and two follow-ups)")
         if self.attempts < 2:
@@ -65,7 +77,12 @@ class Arm:
 
 def arms(config: Config) -> tuple[Arm, ...]:
     if config.paired:
-        return (Arm("B2", 4, 1), Arm("B3a", 2, 2), Arm("B3b", 2, 2))
+        names = ["B3a", "B3b"]
+        if config.ablations:
+            names.extend(["B3c", "B3d"])
+        if config.control_run:
+            names.append("B3e")
+        return (Arm("B2", 4, 1), *(Arm(name, 2, 2) for name in names))
     return (
         Arm("B0", 1, 1),
         Arm("B1", 1, config.attempts),
@@ -100,14 +117,27 @@ SMOKE = (
 )
 
 
-def problems(repo: Path | None) -> tuple[Problem, ...]:
+def problems(repo: Path | None, split: str = "pilot") -> tuple[Problem, ...]:
     """Always use the pinned git objects, ignoring local changes to benchmark files."""
     if repo is None:
+        if split != "pilot":
+            raise ValueError("The full splits require --minif2f")
         return SMOKE
+    folder = "Valid" if split == "valid" else "Test"
+    tree = f"{MINIF2F_REV}:MiniF2F/{folder}"
+    if split == "pilot":
+        names = [f"mathd_algebra_{number}" for number in ALGEBRA_IDS]
+    elif split in ("valid", "test"):
+        files = subprocess.check_output(["git", "-C", str(repo), "ls-tree", "--name-only", tree],
+                                        text=True).splitlines()
+        names = [name.removesuffix(".lean") for name in files if name.endswith(".lean")]
+        if len(names) != 244:
+            raise ValueError(f"Incomplete pinned {folder} split")
+    else:
+        raise ValueError(f"Unknown split {split}")
     result = []
-    for number in ALGEBRA_IDS:
-        name = f"mathd_algebra_{number}"
-        obj = f"{MINIF2F_REV}:MiniF2F/Test/{name}.lean"
+    for name in names:
+        obj = f"{tree}/{name}.lean"
         proc = subprocess.run(
             ["git", "-C", str(repo), "cat-file", "blob", obj], capture_output=True,
         )
@@ -119,9 +149,10 @@ def problems(repo: Path | None) -> tuple[Problem, ...]:
 
 def manifest(config: Config, suite: tuple[Problem, ...]) -> dict:
     repeats = len(suite) * config.trials
+    split = "Valid" if config.split == "valid" else "Test"
     plan = {
         "config": asdict(config),
-        "dataset": "smoke" if suite == SMOKE else f"miniF2F-lean4/Test@{MINIF2F_REV}",
+        "dataset": "smoke" if suite == SMOKE else f"miniF2F-lean4/{split}@{MINIF2F_REV}",
         "problem_sha256": {p.name: p.sha256 for p in suite},
         "arms": [
             {**asdict(arm), "max_calls": arm.calls * repeats,

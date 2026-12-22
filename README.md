@@ -129,7 +129,7 @@ The harness requests per-call limits and reports gateway counters. It cannot
 enforce GPU-hour budgets or validate backend accounting. A comparison with
 frontier systems would need the same statements, verifier and evaluation rules.
 
-## Compare fresh sampling with private refinement
+## Compare fresh sampling, private refinement and shared refinement
 
 Use `--config paired.toml` with `plan`, `check` and `run` to opt in.
 The default `baseline.toml` retains the original B0–B2 protocol.
@@ -151,6 +151,14 @@ even if another condition succeeds.
 - B3a gives each worker its own initial answer, status and final 2,000
   diagnostic characters. Every follow-up uses a fresh conversation with
   explicit history to isolate the branches.
+- B3b adds a `peer` field with the other worker's initial answer, status
+  and diagnostic. The common instruction, original theorem and `own`
+  evidence stay identical. Workers never see a second-round result.
+
+The primary comparison is B3b versus B3a. B2 tests whether either strategy
+beats two fresh draws. The shared prompt can use more input tokens. Check
+that the serving context fits both attempts plus the requested output.
+An entry in the prompt records exposure, not evidence of mathematical use.
 
 The two continuations use seed slots 3 and 4 in each condition. The run seed
 also shuffles condition order per problem/trial. Each arm gets at most
@@ -162,4 +170,4 @@ The journal contains each physical attempt once. The first two have arm
 which attempts were shown. Use worker IDs, since completion order varies.
 `summary.json` charges the shared round to each logical arm, including
 wall time. Use `physical_batches` for actual run totals. The paired plan
-also lists the physical ceiling (six calls per problem/trial).
+also lists the physical ceiling (eight calls per problem/trial).

@@ -19,6 +19,7 @@ class Config:
     attempts: int
     trials: int
     max_parallel: int
+    paired: bool = False
 
     @classmethod
     def load(cls, path: Path) -> "Config":
@@ -38,6 +39,10 @@ class Config:
             value = getattr(self, key)
             if type(value) is not int or value <= 0:
                 raise ValueError(f"{key} must be a positive integer")
+        if type(self.paired) is not bool:
+            raise ValueError("paired must be a boolean")
+        if self.paired and self.attempts != 4:
+            raise ValueError("Paired trials require four attempts per arm (two initial and two follow-ups)")
         if self.attempts < 2:
             raise ValueError("Use at least two attempts for the extended baselines")
 
@@ -54,6 +59,8 @@ class Arm:
 
 
 def arms(config: Config) -> tuple[Arm, ...]:
+    if config.paired:
+        return (Arm("B2", 4, 1), Arm("B3a", 2, 2))
     return (
         Arm("B0", 1, 1),
         Arm("B1", 1, config.attempts),
@@ -107,7 +114,7 @@ def problems(repo: Path | None) -> tuple[Problem, ...]:
 
 def manifest(config: Config, suite: tuple[Problem, ...]) -> dict:
     repeats = len(suite) * config.trials
-    return {
+    plan = {
         "config": asdict(config),
         "dataset": "smoke" if suite == SMOKE else f"miniF2F-lean4/Test@{MINIF2F_REV}",
         "problem_sha256": {p.name: p.sha256 for p in suite},
@@ -117,3 +124,10 @@ def manifest(config: Config, suite: tuple[Problem, ...]) -> dict:
             for arm in arms(config)
         ],
     }
+    if config.paired:
+        calls = (2 + 2 * len(arms(config))) * repeats
+        plan["paired"] = {
+            "initial_workers": [1, 2], "stop_after_initial_success": True,
+            "max_physical_calls": calls, "max_physical_output_tokens": calls * config.max_output_tokens,
+        }
+    return plan
